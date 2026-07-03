@@ -621,7 +621,7 @@ class LanguageServerConnection( threading.Thread ):
         if response is not None:
           self.SendResponse( lsp.Accept( request, response ) )
         else:
-          self.SendResponse( lsp.Reject( request, lsp.Errors.MethodNotFound ) )
+          self.SendResponse( lsp.Accept( request, [] ) )
       elif method == 'client/registerCapability':
         self._HandleDynamicRegistrations( request )
       elif method == 'client/unregisterCapability':
@@ -1746,8 +1746,9 @@ class LanguageServerCompleter( Completer ):
 
   def WorkspaceConfigurationResponse( self, request ):
     """If the concrete completer wants to respond to workspace/configuration
-       requests, it should override this method."""
-    return None
+       requests, it should override this method. The default implementation
+       returns null for each requested section, per the LSP spec."""
+    return [ None for item in request[ 'params' ][ 'items' ] ]
 
 
   def ExtraCapabilities( self ):
