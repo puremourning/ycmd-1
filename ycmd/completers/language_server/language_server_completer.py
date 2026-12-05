@@ -2602,9 +2602,16 @@ class LanguageServerCompleter( Completer ):
       self._server_workspace_dirs.update( self._settings.get(
                                           'additional_workspace_dirs',
                                           [] ) )
+      # FORK: Allow the extra conf to supply additional client capabilities
+      # (e.g. completionItem.snippetSupport). The completer's own extra
+      # capabilities take precedence.
+      extra_capabilities = {}
+      extra_capabilities.update( self._settings.get( 'capabilities', {} ) )
+      extra_capabilities.update( self.ExtraCapabilities() )
+
       msg = lsp.Initialize( request_id,
                             self._project_directory,
-                            self.ExtraCapabilities(),
+                            extra_capabilities,
                             self._settings.get( 'ls', {} ),
                             self._server_workspace_dirs )
 
