@@ -25,6 +25,7 @@ from hamcrest import ( all_of,
                        equal_to,
                        instance_of,
                        contains_exactly,
+                       contains_inanyorder,
                        has_entries,
                        has_entry,
                        has_items,
@@ -902,6 +903,68 @@ class LanguageServerCompleterTest( TestCase ):
           completer.ComputeCandidatesInner( request_data, 1 ),
           contains_exactly(
             has_items( has_entries( { 'insertion_text': 'testing' } ) ),
+            False
+          )
+        )
+
+
+  @IsolatedYcmd()
+  def test_LanguageServerCompleter_GetCompletions_Snippets( self, app ):
+    # FORK: snippet completions
+    completer = MockCompleter()
+    request_data = RequestWrap( BuildRequest( contents = 'x',
+                                              line_num = 1,
+                                              column_num = 2 ) )
+    edit_range = {
+      'start': { 'line': 0, 'character': 0 },
+      'end': { 'line': 0, 'character': 1 },
+    }
+    completion_response = { 'result': [ {
+      'label': 'insert_text_snippet',
+      'insertText': 'foo(${1:arg})',
+      'insertTextFormat': 2,
+    }, {
+      'label': 'text_edit_snippet',
+      'insertTextFormat': 2,
+      'textEdit': { 'newText': 'bar(${1:arg})', 'range': edit_range },
+    }, {
+      'label': 'multi_line_plain',
+      'textEdit': { 'newText': 'a $x\n}', 'range': edit_range },
+    }, {
+      'label': 'plain',
+      'insertText': 'plain_$1',
+    } ] }
+
+    with patch.object( completer, '_is_completion_provider', True ):
+      with patch.object( completer.GetConnection(),
+                         'GetResponse',
+                         side_effect = [ completion_response ] ):
+        assert_that(
+          completer.ComputeCandidatesInner( request_data, 1 ),
+          contains_exactly(
+            contains_inanyorder(
+              has_entries( {
+                'insertion_text': 'insert_text_snippet',
+                'extra_data': has_entries( { 'snippet': {
+                  'snippet': 'foo(${1:arg})',
+                  'trigger_string': 'insert_text_snippet' } } )
+              } ),
+              has_entries( {
+                'insertion_text': 'text_edit_snippet',
+                'extra_data': has_entries( { 'snippet': {
+                  'snippet': 'bar(${1:arg})',
+                  'trigger_string': 'text_edit_snippet' } } )
+              } ),
+              has_entries( {
+                'insertion_text': 'multi_line_plain',
+                'extra_data': has_entries( { 'snippet': {
+                  'snippet': 'a \\$x\n\\}',
+                  'trigger_string': 'multi_line_plain' } } )
+              } ),
+              all_of(
+                has_entries( { 'insertion_text': 'plain_$1' } ),
+                is_not( has_key( 'extra_data' ) ) ),
+            ),
             False
           )
         )
