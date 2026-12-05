@@ -21,6 +21,8 @@ from hamcrest import assert_that, equal_to
 from unittest import TestCase
 
 from ycmd import user_options_store
+from ycmd.completers.language_server.language_server_completer import (
+  LanguageServerCompleter )
 from ycmd.completers.rust.hook import GetCompleter
 from ycmd.tests.rust import setUpModule, tearDownModule # noqa
 
@@ -61,3 +63,38 @@ class RustCompleterTest( TestCase ):
     GetCompleter( user_options )
     logger.warning.assert_called_with(
         'rls_binary_path detected. Did you mean rust_toolchain_root?' )
+
+
+  @patch.object( LanguageServerCompleter, 'ServerIsReady', return_value = True )
+  def test_ServerIsReady_WhileLoading( self, *args ):
+    # FORK: ready as soon as rust-analyzer reports any status, but completions
+    # are incomplete (so not cached) until it has finished loading
+    completer = GetCompleter( user_options_store.GetAll() )
+    assert_that( completer.ServerIsReady(), equal_to( False ) )
+
+    def Status( quiescent ):
+      completer.HandleNotificationInPollThread( {
+        'method': 'experimental/serverStatus',
+        'params': { 'health': 'ok', 'quiescent': quiescent }
+      } )
+
+    with patch.object( LanguageServerCompleter,
+                       'ComputeCandidatesInner',
+                       return_value = ( [], False ) ):
+      Status( quiescent = False )
+      assert_that( completer.ServerIsReady(), equal_to( True ) )
+      assert_that( completer._server_progress, equal_to( 'ok - loading' ) )
+      assert_that( completer.ComputeCandidatesInner( {}, 1 ),
+                   equal_to( ( [], True ) ) )
+
+      Status( quiescent = True )
+      assert_that( completer.ServerIsReady(), equal_to( True ) )
+      assert_that( completer._server_progress, equal_to( 'ok' ) )
+      assert_that( completer.ComputeCandidatesInner( {}, 1 ),
+                   equal_to( ( [], False ) ) )
+
+      # Once loaded, going back to loading (e.g. Cargo.toml changed) doesn't
+      # make completions incomplete again
+      Status( quiescent = False )
+      assert_that( completer.ComputeCandidatesInner( {}, 1 ),
+                   equal_to( ( [], False ) ) )

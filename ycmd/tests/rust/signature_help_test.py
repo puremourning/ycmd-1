@@ -21,11 +21,12 @@ import requests
 
 from ycmd.utils import ReadFile
 from ycmd.tests.rust import setUpModule, tearDownModule # noqa
-from ycmd.tests.rust import PathToTestFile, SharedYcmd
+from ycmd.tests.rust import ( PathToTestFile,
+                              SharedYcmd,
+                              WaitUntilRustServerLoaded )
 from ycmd.tests.test_utils import ( CombineRequest,
                                     SignatureMatcher,
                                     SignatureAvailableMatcher,
-                                    WaitUntilCompleterServerReady,
                                     WithRetry )
 
 
@@ -129,7 +130,7 @@ class SignatureHelpTest( TestCase ):
                      'filetype': 'rust'
                    } ),
                    expect_errors = True )
-    WaitUntilCompleterServerReady( app, 'rust' )
+    WaitUntilRustServerLoaded( app )
 
     response = app.get( '/signature_help_available',
                         { 'subserver': 'rust' } ).json

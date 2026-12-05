@@ -21,11 +21,12 @@ from unittest import TestCase
 from hamcrest import assert_that, contains, empty, equal_to, has_entries
 
 from ycmd.tests.rust import setUpModule, tearDownModule # noqa
-from ycmd.tests.rust import PathToTestFile, SharedYcmd
+from ycmd.tests.rust import ( PathToTestFile,
+                              SharedYcmd,
+                              WaitUntilRustServerLoaded )
 from ycmd.tests.test_utils import ( BuildRequest,
                                     CombineRequest,
-                                    LocationMatcher,
-                                    WaitUntilCompleterServerReady )
+                                    LocationMatcher )
 from ycmd.utils import ReadFile
 
 
@@ -62,7 +63,7 @@ def RunTest( app, test ):
                    'filetype': filetype
                  } ),
                  expect_errors = True )
-  WaitUntilCompleterServerReady( app, filetype )
+  WaitUntilRustServerLoaded( app )
 
   # We also ignore errors here, but then we check the response code ourself.
   # This is to allow testing of requests returning errors.

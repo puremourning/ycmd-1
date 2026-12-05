@@ -51,7 +51,27 @@ def StartRustCompleterServerInDirectory( app, directory ):
                                                         'main.rs' ),
                                event_name = 'FileReadyToParse',
                                filetype = 'rust' ) )
+  WaitUntilRustServerLoaded( app )
+
+
+def WaitUntilRustServerLoaded( app, timeout = 120 ):
+  """FORK: The server is ready as soon as rust-analyzer reports a status, but
+  may not have finished loading the workspace. Many tests need it to have, so
+  wait until the reported state isn't 'loading'."""
   WaitUntilCompleterServerReady( app, 'rust' )
+  expiration = time.time() + timeout
+  while True:
+    servers = app.post_json(
+      '/debug_info',
+      BuildRequest( filetype = 'rust' ) ).json[ 'completer' ][ 'servers' ]
+    state = next( ( item[ 'value' ] for item in servers[ 0 ][ 'extras' ]
+                    if item[ 'key' ] == 'Project State' ), None )
+    if state is not None and 'loading' not in state:
+      return
+    if time.time() > expiration:
+      raise RuntimeError( f'rust-analyzer still loading after { timeout } '
+                          f'seconds: { state }' )
+    time.sleep( 0.1 )
 
 
 def PollForMessages( app, request_data, timeout = 60 ):

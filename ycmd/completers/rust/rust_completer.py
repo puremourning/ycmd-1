@@ -205,10 +205,22 @@ class RustCompleter( language_server_completer.LanguageServerCompleter ):
 
 
   def ServerIsReady( self ):
-    # Only ready once rust-analyzer has finished loading the workspace (or
-    # failed to). Until then, requests (e.g. completions) can return incomplete
-    # results which aren't marked as such, and so would be cached.
-    return super().ServerIsReady() and self._server_ready
+    # FORK: rust-analyzer can take a long time to finish loading a workspace,
+    # but services most requests (with partial results) long before that, so
+    # consider it ready as soon as it reports any status. Completions are marked
+    # incomplete until it has finished loading (see ComputeCandidatesInner).
+    return ( super().ServerIsReady() and
+             self._server_progress != 'starting' )
+
+
+  def ComputeCandidatesInner( self, request_data, codepoint ):
+    candidates, is_incomplete = super().ComputeCandidatesInner( request_data,
+                                                                codepoint )
+    # FORK: While rust-analyzer is still loading the workspace, results may be
+    # missing items without being marked incomplete. Don't let them be cached.
+    if not self._server_ready:
+      is_incomplete = True
+    return candidates, is_incomplete
 
 
   def SupportedFiletypes( self ):
