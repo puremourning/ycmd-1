@@ -30,6 +30,7 @@ from hamcrest import ( all_of,
                        has_entry,
                        has_items,
                        has_key,
+                       has_length,
                        is_not,
                        raises )
 
@@ -772,6 +773,77 @@ class LanguageServerCompleterTest( TestCase ):
     assert_that( completer.ConvertNotificationToMessage( request_data,
                                                          notification ),
                  has_entries( { 'message': 'this is a test' } ) )
+
+
+  @IsolatedYcmd()
+  def test_LanguageServerCompleter_UnsolicitedApplyEdit( self, app ):
+    # FORK: unsolicited workspace/applyEdit is accepted, and forwarded to the
+    # client as a FixIt
+    completer = MockCompleter()
+    if utils.OnWindows():
+      filepath = 'C:\\test.test'
+      uri = 'file:///c:/test.test'
+    else:
+      filepath = '/test.test'
+      uri = 'file:/test.test'
+    request_data = RequestWrap( BuildRequest( filepath = filepath,
+                                              contents = 'line1' ) )
+    request = {
+      'id': 1,
+      'method': 'workspace/applyEdit',
+      'params': {
+        'label': 'unsolicited',
+        'edit': {
+          'documentChanges': [ {
+            'textDocument': { 'version': 1, 'uri': uri },
+            'edits': [ {
+              'newText': 'blah',
+              'range': {
+                'start': { 'line': 0, 'character': 5 },
+                'end': { 'line': 0, 'character': 5 },
+              }
+            } ]
+          }, {
+            'kind': 'rename',
+            'oldUri': uri,
+            'newUri': uri + '.new',
+          } ]
+        }
+      }
+    }
+
+    connection = completer.GetConnection()
+    with patch.object( connection, 'SendResponse' ) as send_response:
+      connection._DispatchMessage( request )
+      send_response.assert_called_with(
+        lsp.ApplyEditResponse( request, True ) )
+
+    # documentChanges takes precedence over (empty) changes
+    both = dict( request[ 'params' ][ 'edit' ], changes = {} )
+    assert_that( lsc.WorkspaceEditToFixIt( request_data, both ).chunks,
+                 has_length( 2 ) )
+
+    notification = connection._notifications.get_nowait()
+    assert_that( notification, equal_to( request ) )
+    assert_that(
+      completer.ConvertNotificationToMessage( request_data, notification ),
+      has_entries( {
+        'fixits': contains_exactly( has_entries( {
+          'text': 'unsolicited',
+          'chunks': contains_exactly(
+            ChunkMatcher( 'blah',
+                          LocationMatcher( filepath, 1, 6 ),
+                          LocationMatcher( filepath, 1, 6 ) ),
+            has_entries( { 'resource_op': {
+              'op': 'rename',
+              'old_filepath': filepath,
+              'new_filepath': filepath + '.new',
+              'options': {},
+            } } ),
+          )
+        } ) )
+      } )
+    )
 
 
   @IsolatedYcmd()

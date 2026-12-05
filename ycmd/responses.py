@@ -273,6 +273,19 @@ class FixIt:
     self.kind = kind
 
 
+class FixItResourceOp:
+  """FORK: A file operation (create, rename or delete) to be performed by a
+  FixIt (e.g. a refactoring), in order with its other chunks."""
+
+  def __init__( self, resource_op ):
+    self.resource_op = resource_op
+
+  def ToResponse( self ):
+    return {
+      'resource_op': self.resource_op,
+    }
+
+
 class FixItChunk:
   """An individual replacement within a FixIt (aka Refactor)"""
 
@@ -320,6 +333,8 @@ def BuildFixItResponse( fixits ):
   both quick fix and refactor operations"""
 
   def BuildFixitChunkData( chunk ):
+    if isinstance( chunk, FixItResourceOp ):
+      return chunk.ToResponse()
     return {
       'replacement_text': chunk.replacement_text,
       'range': BuildRangeData( chunk.range ),

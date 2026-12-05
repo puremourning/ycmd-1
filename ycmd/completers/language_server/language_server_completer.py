@@ -351,7 +351,8 @@ class LanguageServerConnection( threading.Thread ):
     self._stop_event = threading.Event()
     self._notification_handler = notification_handler
 
-    self._collector = RejectCollector()
+    # FORK: forward unsolicited workspace/applyEdit requests to the client
+    self._collector = UnsolicitedEditApplier()
     self._observers = {}
 
 
@@ -2310,6 +2311,19 @@ class LanguageServerCompleter( Completer ):
                   'Server reported: %s',
                   params[ 'message' ] )
 
+    # FORK/HACK: Not really a notification; we pretend it is because we send it
+    # (unsolicited) to our clients and pretend to the server that it was
+    # applied anyway. See UnsolicitedEditApplier.
+    if notification[ 'method' ] == 'workspace/applyEdit':
+      LOGGER.info( 'Server requested to apply edit: %s', notification )
+      fixit = WorkspaceEditToFixIt(
+        request_data,
+        notification[ 'params' ][ 'edit' ],
+        notification[ 'params' ].get( 'label' ) or None )
+
+      if fixit:
+        return responses.BuildFixItResponse( [ fixit ] )
+
     return None
 
 
@@ -3879,21 +3893,52 @@ def WorkspaceEditToFixIt( request_data,
   if not workspace_edit:
     return None
 
-  if 'changes' in workspace_edit:
+  # FORK: Per the spec, documentChanges takes precedence over changes. In
+  # particular, when we advertise resourceOperations, jdt.ls sends its edits in
+  # documentChanges, along with an empty changes.
+  if workspace_edit.get( 'documentChanges' ) is None:
     chunks = []
     # We sort the filenames to make the response stable. Edits are applied in
     # strict sequence within a file, but apply to files in arbitrary order.
     # However, it's important for the response to be stable for the tests.
-    for uri in sorted( workspace_edit[ 'changes' ].keys() ):
-      chunks.extend( TextEditToChunks( request_data,
-                                       uri,
-                                       workspace_edit[ 'changes' ][ uri ] ) )
+    changes = workspace_edit.get( 'changes' ) or {}
+    for uri in sorted( changes.keys() ):
+      chunks.extend( TextEditToChunks( request_data, uri, changes[ uri ] ) )
   else:
     chunks = []
-    for text_document_edit in workspace_edit[ 'documentChanges' ]:
-      uri = text_document_edit[ 'textDocument' ][ 'uri' ]
-      edits = text_document_edit[ 'edits' ]
-      chunks.extend( TextEditToChunks( request_data, uri, edits ) )
+    for document_change in workspace_edit[ 'documentChanges' ]:
+      if 'kind' in document_change:
+        # File operation
+        try:
+          if document_change[ 'kind' ] == 'create':
+            chunks.append( responses.FixItResourceOp( {
+              'op': 'create',
+              'uri': lsp.UriToFilePath( document_change[ 'uri' ] ),
+              'options': document_change.get( 'options', {} ),
+            } ) )
+          elif document_change[ 'kind' ] == 'rename':
+            chunks.append( responses.FixItResourceOp( {
+              'op': 'rename',
+              'old_filepath': lsp.UriToFilePath( document_change[ 'oldUri' ] ),
+              'new_filepath': lsp.UriToFilePath( document_change[ 'newUri' ] ),
+              'options': document_change.get( 'options', {} ),
+            } ) )
+          elif document_change[ 'kind' ] == 'delete':
+            chunks.append( responses.FixItResourceOp( {
+              'op': 'delete',
+              'uri': lsp.UriToFilePath( document_change[ 'uri' ] ),
+              'options': document_change.get( 'options', {} ),
+            } ) )
+        except lsp.InvalidUriException:
+          LOGGER.debug( 'Invalid filepath received in TextEdit create' )
+          continue
+      else:
+        # Text document edit
+        chunks.extend(
+          TextEditToChunks( request_data,
+                            document_change[ 'textDocument' ][ 'uri' ],
+                            document_change[ 'edits' ] ) )
+
   return responses.FixIt(
     responses.Location( request_data[ 'line_num' ],
                         request_data[ 'column_num' ],
@@ -3947,6 +3992,15 @@ class LanguageServerCompletionsCache( CompletionsCache ):
 class RejectCollector:
   def CollectApplyEdit( self, request, connection ):
     connection.SendResponse( lsp.ApplyEditResponse( request, False ) )
+
+
+class UnsolicitedEditApplier:
+  """FORK: Forward unsolicited workspace/applyEdit requests to the client as
+  if they were notifications (see ConvertNotificationToMessage), and tell the
+  server they were applied. The client applies them without confirmation."""
+  def CollectApplyEdit( self, request, connection: LanguageServerConnection ):
+    connection.InjectNotification( request )
+    connection.SendResponse( lsp.ApplyEditResponse( request, True ) )
 
 
 class EditCollector:

@@ -316,7 +316,15 @@ def Initialize( request_id,
       'diagnostics': {
         'refreshSupport': False
       },
-      'workspaceEdit': { 'documentChanges': True, },
+      'workspaceEdit': {
+        'documentChanges': True,
+        # FORK: file operations in workspace edits
+        'resourceOperations': [
+          'create',
+          'rename',
+          'delete'
+        ],
+      },
       'symbol': {
         'symbolKind': {
           'valueSet': list( range( 1, len( SYMBOL_KIND ) ) ),

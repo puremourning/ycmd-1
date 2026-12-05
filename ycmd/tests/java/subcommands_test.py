@@ -1167,6 +1167,9 @@ class SubcommandsTest( TestCase ):
               'text': "Create class 'Wibble'",
               'kind': 'quickfix',
               'chunks': contains_exactly(
+                # With resourceOperations, jdt.ls creates the file first
+                has_entries( { 'resource_op': has_entries( {
+                  'op': 'create', 'uri': wibble_path } ) } ),
                 ChunkMatcher( wibble_text.format( os.linesep, 'class' ),
                               LocationMatcher( wibble_path, 1, 1 ),
                               LocationMatcher( wibble_path, 1, 1 ) ),
@@ -1176,6 +1179,9 @@ class SubcommandsTest( TestCase ):
               'text': "Create interface 'Wibble'",
               'kind': 'quickfix',
               'chunks': contains_exactly(
+                # With resourceOperations, jdt.ls creates the file first
+                has_entries( { 'resource_op': has_entries( {
+                  'op': 'create', 'uri': wibble_path } ) } ),
                 ChunkMatcher( wibble_text.format( os.linesep, 'interface' ),
                               LocationMatcher( wibble_path, 1, 1 ),
                               LocationMatcher( wibble_path, 1, 1 ) ),
@@ -1185,6 +1191,9 @@ class SubcommandsTest( TestCase ):
               'text': "Create record 'Wibble'",
               'kind': 'quickfix',
               'chunks': contains_exactly(
+                # With resourceOperations, jdt.ls creates the file first
+                has_entries( { 'resource_op': has_entries( {
+                  'op': 'create', 'uri': wibble_path } ) } ),
                 ChunkMatcher(
                   'package com.test;\n\n/**\n * Wibble\n */\n'
                   'public record Wibble() {\n\n}\n',
@@ -1196,6 +1205,9 @@ class SubcommandsTest( TestCase ):
               'text': "Create enum 'Wibble'",
               'kind': 'quickfix',
               'chunks': contains_exactly(
+                # With resourceOperations, jdt.ls creates the file first
+                has_entries( { 'resource_op': has_entries( {
+                  'op': 'create', 'uri': wibble_path } ) } ),
                 ChunkMatcher( wibble_text.format( os.linesep, 'enum' ),
                               LocationMatcher( wibble_path, 1, 1 ),
                               LocationMatcher( wibble_path, 1, 1 ) ),
